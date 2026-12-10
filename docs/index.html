@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ataques à Loja Demo</title>
+<meta name="claude:search" content="Painel que compara, lado a lado, uma API REST vulnerável e a mesma API corrigida diante de dez ataques do OWASP API Security Top 10 2023. Cada ataque mostra a requisição, as respostas reais das duas versões e o código vulnerável ao lado da correção. Funciona como um relatório interativo de teste de segurança, com uma régua de cenários no topo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: relatório técnico mostrado a uma professora, preciso e sóbrio
+   IDEA instrumento de medição: uma régua de 10 cenários em que cada marca mostra o status HTTP das duas APIs
+   PICTURE a régua no topo, linha laranja (vulnerável) sobre linha grafite (segura), com o código de status em cada célula
+   COLOUR alumínio #e9eaec, tinta quase preta, laranja #ff4f00 marca a falha explorada; noite #141517
+   TYPE Geist 500/600 para títulos e números, Geist Mono para requisições e código
+   LAYOUT título e placar em cima, régua em toda a largura, detalhe do cenário embaixo em duas colunas (empilha no celular) */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#111213,#ececed);--muted:light-dark(#55585e,#a4a7ad);--panel:light-dark(#f6f6f7,#1c1e21);--code:light-dark(#ffffff,#0e0f10);--line:light-dark(#c8cace,#34373b);--vuln:light-dark(#e64500,#ff6a26);--vuln-soft:light-dark(#ffe4d6,#3a1f12);--safe:light-dark(#1f2428,#d9dde2);--safe-ink:light-dark(#ffffff,#121416)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:600;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+pre,.scroll{overflow-x:auto}
+code,pre,.mono{font-family:"Geist Mono",ui-monospace,Menlo,Consolas,monospace}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--line)}
+.head{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.head h1{font-size:clamp(30px,4.2vw,48px)}
+.lede{margin:14px 0 0;max-width:62ch;color:var(--muted)}
+.score{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fig-n{border-top:3px solid var(--ink);padding-top:8px}
+.fig-n.v{border-color:var(--vuln)}
+.fig-n b{display:block;white-space:nowrap;font-size:clamp(30px,4vw,48px);font-weight:600;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.fig-n.v b{color:var(--vuln)}
+.fig-n span{display:block;font-size:14px;color:var(--muted);margin-top:6px}
+.rule{margin-top:clamp(24px,3vw,40px)}
+.groups,.track{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px}
+.groups div{font-size:13px;font-weight:500;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tick{appearance:none;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 6px 6px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:5px;min-height:118px;position:relative}
+.tick:hover{border-color:var(--ink)}
+.tick:focus-visible{outline:3px solid var(--vuln);outline-offset:2px}
+.tick[aria-current=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.tick[aria-current=true]::after{content:"";position:absolute;left:50%;bottom:-11px;margin-left:-7px;border:7px solid transparent;border-top-color:var(--ink)}
+.tick .id{font-size:13px;font-weight:600}
+.tick .nm{font-size:13px;line-height:1.25;color:var(--muted);flex:1}
+.bar{display:flex;justify-content:space-between;align-items:center;border-radius:4px;padding:2px 6px;font:500 13px/1.4 "Geist Mono",monospace}
+.bar.v{background:var(--vuln);color:#fff}
+.bar.s{background:var(--safe);color:var(--safe-ink)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:16px;font-size:14px;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+@media(max-width:900px){.head{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.groups{display:none}.track{grid-template-columns:repeat(5,minmax(0,1fr))}.tick{min-height:0;padding:6px 4px}.tick .nm{display:none}.bar{justify-content:center;padding:2px 2px;font-size:12px;white-space:nowrap}.bar span:first-child{display:none}}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1>Os mesmos 10 ataques: todos funcionaram na API vulnerável e nenhum na segura</h1>
+        <p class="lede">A Loja Demo é uma API REST fictícia, feita em Node.js, em duas versões que só diferem no código de segurança. Cada ataque foi disparado contra as duas, e as respostas abaixo são as reais, gravadas em uma execução do script de testes.</p>
+      </div>
+      <div class="score">
+        <div class="fig-n v"><b>10 de 10</b><span>ataques explorados na API vulnerável</span></div>
+        <div class="fig-n"><b>10 de 10</b><span>ataques bloqueados na API segura</span></div>
+      </div>
+    </div>
+    <div class="rule">
+      <div class="groups" id="groups"></div>
+      <div class="track" id="track" role="tablist" aria-label="Cenários de ataque"></div>
+      <div class="legend"><span><i style="background:var(--vuln)"></i>API vulnerável: status recebido pelo atacante</span><span><i style="background:var(--safe)"></i>API segura: status recebido pelo atacante</span></div>
+    </div>
+  </div>
+</header>
+
+<style>
+.detail h2{font-size:clamp(24px,3vw,34px)}
+.owasp{font-size:14px;font-weight:500;color:var(--vuln);margin:0 0 8px}
+.story{max-width:70ch;margin:12px 0 0}
+.req{margin-top:20px;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px}
+.req .lbl{font:500 13px Geist,sans-serif;color:var(--muted);margin-bottom:4px}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.side{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.side>header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;font-weight:600}
+.side.v>header{background:var(--vuln);color:#fff}
+.side.s>header{background:var(--safe);color:var(--safe-ink)}
+.side>header small{font-weight:500;font-size:13px}
+.side .body{padding:12px 14px;display:grid;gap:12px}
+.call{animation:rise .45s ease-out both}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:14px "Geist Mono",monospace}
+.chip{display:inline-block;border-radius:999px;padding:1px 9px;font:600 13px/1.5 "Geist Mono",monospace;white-space:nowrap}
+.chip.ok{background:var(--vuln-soft);color:var(--vuln)}
+.chip.no{background:var(--safe);color:var(--safe-ink)}
+pre.json{margin:0;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.45;max-height:260px;overflow:auto}
+.big{font:600 clamp(28px,4vw,40px)/1 Geist,sans-serif;letter-spacing:-.02em}
+.attempts{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;font:14px "Geist Mono",monospace;align-items:center}
+.attempts .n{color:var(--muted)}
+.attempts .hit{color:var(--vuln);font-weight:600}
+.meter{display:grid;gap:8px}
+.meter .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.meter .track2{height:22px;background:var(--code);border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex}
+.meter .track2 span{display:block;height:100%}
+.verdict{font-weight:600;font-size:15px}
+.side.v .verdict{color:var(--vuln)}
+.why{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.codebox{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-bottom:1px solid var(--line);align-items:center}
+.tabs button{border:1px solid var(--line);background:transparent;border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer;font-size:14px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs .copy{margin-left:auto}
+.codebox pre{margin:0;padding:12px 14px;font-size:13px;line-height:1.5;background:var(--code);max-height:380px}
+.fix{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px}
+.fix h3{font-size:18px;margin-bottom:8px}
+.fix p{margin:0 0 10px}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.nav button{border:1px solid var(--ink);background:transparent;border-radius:8px;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:500}
+.nav button.primary{background:var(--ink);color:var(--bg)}
+.nav button:focus-visible,.tabs button:focus-visible{outline:3px solid var(--vuln);outline-offset:2px}
+@media(max-width:820px){.cols,.why{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main class="band detail">
+  <div class="wrap" id="detail" aria-live="polite"></div>
+</main>
+
+<style>
+.about{border-top:1px solid var(--line);background:var(--panel)}
+.about .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.about h3{font-size:18px;margin-bottom:8px}
+.about p{margin:0 0 8px;color:var(--muted);font-size:15px}
+.about pre{margin:0 0 8px;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px}
+.about a{color:var(--ink)}
+footer{font-size:14px;color:var(--muted)}
+@media(max-width:820px){.about .grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band about">
+  <div class="wrap grid">
+    <div>
+      <h3>Como foi medido</h3>
+      <p id="meta">As respostas foram gravadas pelo script <code>attacks/run-all.js</code>, que sobe as duas APIs com dados novos e envia a elas exatamente as mesmas requisições.</p>
+    </div>
+    <div>
+      <h3>Para rodar ao vivo</h3>
+      <p>Com Node.js 18 ou superior e sem instalar nada. O código-fonte está em <a href="https://github.com/DevVitorMelo/aps-api-security">github.com/DevVitorMelo/aps-api-security</a>.</p>
+      <pre>git clone https://github.com/DevVitorMelo/aps-api-security.git
+cd aps-api-security
+node server.js
+node attacks/run-all.js</pre>
+      <p>A API vulnerável fica na porta 3001 e a segura, na 3002.</p>
+    </div>
+    <div>
+      <h3>Referência</h3>
+      <p>Os cenários seguem as cinco primeiras categorias do <a href="https://owasp.org/API-Security/editions/2023/en/0x11-t10/">OWASP API Security Top 10 2023</a>. Todos os nomes, e-mails, endereços e cartões são fictícios.</p>
+      <footer>Atividade Prática Supervisionada de Vitor Pablo Carvalho de Melo, Sistemas de Informação, Universidade Paulista, 2026.</footer>
+    </div>
+  </div>
+</section>
+
+<script type="application/json" id="data">{"run":{"executadoEm":"2026-12-10T02:16:06.291Z","node":"v22.23.5","login":[{"api":"vulneravel","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"joao@example.com","password":"joao2026"},"status":200,"response":{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsInJvbGUiOiJjdXN0b21lciIsImlhdCI6MTc5Njg2ODk1Mn0.rcZnmGgJHx9feRCNxw5MTBkLNrEwsmEXgPDXGfQuKdU"},"bytes":157,"ms":67},{"api":"segura","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"joao@example.com","password":"joao2026"},"status":200,"response":{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsImlhdCI6MTc5Njg2ODk1MywiZXhwIjoxNzk2ODY5ODUzfQ.dIZQSXfceVejhrzLU0pkkFwc57ZVTFD9y5WTQvWZBvs","expiraEm":900},"bytes":175,"ms":380}],"cenarios":[{"title":"API1  BOLA: ler pedido de outro cliente","heading":"[API1:2023] BOLA – João tenta ler o pedido 1001, que é da Maria","request":"GET /api/orders/1001   (token do João)","vuln":{"status":200,"exploited":true,"detail":"200  {\"id\":1001,\"userId\":2,\"status\":\"entregue\",\"createdAt\":\"2026-11-03\",\"items...","tag":"200"},"secure":{"status":404,"exploited":false,"detail":"404  {\"erro\":\"Pedido não encontrado\"}","tag":"404"},"calls":[{"api":"vulneravel","method":"GET","route":"/api/orders/1001","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsInJvbGUiOiJjdXN0b21lciIsImlhdCI6MTc5Njg2ODk1Mn0.rcZnmGgJHx9feRCNxw5MTBkLNrEwsmEXgPDXGfQuKdU","body":null,"status":200,"response":{"id":1001,"userId":2,"status":"entregue","createdAt":"2026-11-03","items":[{"productId":1,"name":"Notebook 14\"","qty":1,"price":3899.9}],"total":3899.9,"shippingAddress":"Rua das Acácias, 120, ap. 32 – São Paulo/SP – 04000-000","paymentCard":"**** **** **** 4242"},"bytes":350,"ms":4},{"api":"segura","method":"GET","route":"/api/orders/1001","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsImlhdCI6MTc5Njg2ODk1MywiZXhwIjoxNzk2ODY5ODUzfQ.dIZQSXfceVejhrzLU0pkkFwc57ZVTFD9y5WTQvWZBvs","body":null,"status":404,"response":{"erro":"Pedido não encontrado"},"bytes":38,"ms":2}]},{"title":"API2  força bruta no login","heading":"[API2:2023] Broken Authentication – força bruta com 10 senhas comuns na conta da Maria","request":"POST /api/auth/login   (tentativa:status)","vuln":{"exploited":true,"detail":"1:401 2:401 3:401 4:401 5:401 6:401 7:401 8:200   senha descoberta: \"123456\"","tag":"200 na 8ª"},"secure":{"exploited":false,"detail":"1:401 2:401 3:401 4:401 5:401 6:429 7:429 8:429 9:429 10:429","tag":"429"},"calls":[{"api":"vulneravel","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"senha"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":2},{"api":"vulneravel","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"12345678"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":3},{"api":"vulneravel","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"qwerty"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":2},{"api":"vulneravel","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"abc123"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":2},{"api":"vulneravel","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"111111"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":3},{"api":"vulneravel","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"iloveyou"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":2},{"api":"vulneravel","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"admin"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":2},{"api":"vulneravel","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"123456"},"status":200,"response":{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjIsInJvbGUiOiJjdXN0b21lciIsImlhdCI6MTc5Njg2ODk1M30.JbYuQK0tEiOEq0utKPLBE1jVyxavPUeBLmxW5u-9f2g"},"bytes":157,"ms":1},{"api":"segura","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"senha"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":368},{"api":"segura","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"12345678"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":368},{"api":"segura","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"qwerty"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":358},{"api":"segura","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"abc123"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":362},{"api":"segura","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"111111"},"status":401,"response":{"erro":"E-mail ou senha inválidos"},"bytes":42,"ms":442},{"api":"segura","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"iloveyou"},"status":429,"response":{"erro":"Conta temporariamente bloqueada por excesso de tentativas"},"bytes":73,"ms":2},{"api":"segura","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"admin"},"status":429,"response":{"erro":"Conta temporariamente bloqueada por excesso de tentativas"},"bytes":73,"ms":3},{"api":"segura","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"123456"},"status":429,"response":{"erro":"Conta temporariamente bloqueada por excesso de tentativas"},"bytes":73,"ms":1},{"api":"segura","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"password"},"status":429,"response":{"erro":"Conta temporariamente bloqueada por excesso de tentativas"},"bytes":73,"ms":1},{"api":"segura","method":"POST","route":"/api/auth/login","token":null,"body":{"email":"maria@example.com","password":"maria123"},"status":429,"response":{"erro":"Conta temporariamente bloqueada por excesso de tentativas"},"bytes":73,"ms":1}]},{"title":"API2  token com \"alg\": \"none\"","heading":"[API2:2023] Broken Authentication – token sem assinatura (\"alg\": \"none\") se passando pela admin","request":"GET /api/admin/users   (token forjado: {\"alg\":\"none\"}.{\"sub\":1}.)","vuln":{"exploited":true,"detail":"200  [{\"id\":1,\"name\":\"Ana Souza\",\"email\":\"admin@example.com\",\"role\":\"admin\"},{...","tag":"200"},"secure":{"exploited":false,"detail":"401  {\"erro\":\"Não autenticado\"}","tag":"401"},"calls":[{"api":"vulneravel","method":"GET","route":"/api/admin/users","token":"eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOjF9.","body":null,"status":200,"response":[{"id":1,"name":"Ana Souza","email":"admin@example.com","role":"admin"},{"id":2,"name":"Maria Oliveira","email":"maria@example.com","role":"customer"},{"id":3,"name":"João Santos","email":"joao@example.com","role":"customer"},{"id":4,"name":"Carlos Lima","email":"carlos@example.com","role":"customer"}],"bytes":425,"ms":2},{"api":"segura","method":"GET","route":"/api/admin/users","token":"eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOjF9.","body":null,"status":401,"response":{"erro":"Não autenticado"},"bytes":32,"ms":1}]},{"title":"API2  token com chave adivinhada","heading":"[API2:2023] Broken Authentication – token assinado com chave adivinhada (\"segredo\")","request":"GET /api/admin/users   (token HS256 forjado com a chave \"segredo\")","vuln":{"exploited":true,"detail":"200  [{\"id\":1,\"name\":\"Ana Souza\",\"email\":\"admin@example.com\",\"role\":\"admin\"},{...","tag":"200"},"secure":{"exploited":false,"detail":"401  {\"erro\":\"Não autenticado\"}","tag":"401"},"calls":[{"api":"vulneravel","method":"GET","route":"/api/admin/users","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc5Njg2ODk1NSwiZXhwIjoxNzk2ODY5NTU1fQ.6IZH_poVPF8-gjMRO8sfJs7pG9tvcepvoGN0izivNkw","body":null,"status":200,"response":[{"id":1,"name":"Ana Souza","email":"admin@example.com","role":"admin"},{"id":2,"name":"Maria Oliveira","email":"maria@example.com","role":"customer"},{"id":3,"name":"João Santos","email":"joao@example.com","role":"customer"},{"id":4,"name":"Carlos Lima","email":"carlos@example.com","role":"customer"}],"bytes":425,"ms":1},{"api":"segura","method":"GET","route":"/api/admin/users","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc5Njg2ODk1NSwiZXhwIjoxNzk2ODY5NTU1fQ.6IZH_poVPF8-gjMRO8sfJs7pG9tvcepvoGN0izivNkw","body":null,"status":401,"response":{"erro":"Não autenticado"},"bytes":32,"ms":1}]},{"title":"API2  token sem expiração","heading":"[API2:2023] Broken Authentication – validade do token emitido no login","request":"Decodificação do token do João (parte do meio do JWT)","vuln":{"exploited":true,"detail":"payload {\"sub\":3,\"role\":\"customer\",\"iat\":1796868952}  sem \"exp\": nunca expira","tag":"não expira"},"secure":{"exploited":false,"detail":"payload {\"sub\":3,\"iat\":1796868953,\"exp\":1796869853}  expira em 15 min","tag":"expira"},"calls":[]},{"title":"API5  cliente apaga outro usuário","heading":"[API5:2023] BFLA – João (cliente) tenta listar usuários e apagar a conta do Carlos","request":"GET /api/admin/users  e  DELETE /api/admin/users/4   (token do João)","vuln":{"exploited":true,"detail":"listar: 403   apagar: 200  {\"mensagem\":\"Usuário carlos@example.com removido\"}","tag":"200"},"secure":{"exploited":false,"detail":"listar: 403   apagar: 403  {\"erro\":\"Acesso restrito a administradores\"}","tag":"403"},"calls":[{"api":"vulneravel","method":"GET","route":"/api/admin/users","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsInJvbGUiOiJjdXN0b21lciIsImlhdCI6MTc5Njg2ODk1Mn0.rcZnmGgJHx9feRCNxw5MTBkLNrEwsmEXgPDXGfQuKdU","body":null,"status":403,"response":{"erro":"Acesso restrito a administradores"},"bytes":49,"ms":1},{"api":"vulneravel","method":"DELETE","route":"/api/admin/users/4","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsInJvbGUiOiJjdXN0b21lciIsImlhdCI6MTc5Njg2ODk1Mn0.rcZnmGgJHx9feRCNxw5MTBkLNrEwsmEXgPDXGfQuKdU","body":null,"status":200,"response":{"mensagem":"Usuário carlos@example.com removido"},"bytes":56,"ms":1},{"api":"segura","method":"GET","route":"/api/admin/users","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsImlhdCI6MTc5Njg2ODk1MywiZXhwIjoxNzk2ODY5ODUzfQ.dIZQSXfceVejhrzLU0pkkFwc57ZVTFD9y5WTQvWZBvs","body":null,"status":403,"response":{"erro":"Acesso restrito a administradores"},"bytes":49,"ms":1},{"api":"segura","method":"DELETE","route":"/api/admin/users/4","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsImlhdCI6MTc5Njg2ODk1MywiZXhwIjoxNzk2ODY5ODUzfQ.dIZQSXfceVejhrzLU0pkkFwc57ZVTFD9y5WTQvWZBvs","body":null,"status":403,"response":{"erro":"Acesso restrito a administradores"},"bytes":49,"ms":1}]},{"title":"API3  hash da senha na resposta","heading":"[API3:2023] BOPLA – exposição excessiva de dados no perfil","request":"GET /api/users/me   (token do João)","vuln":{"exploited":true,"detail":"200  campos: id, name, email, role, phone, passwordHash\n              passwordHash: b1ba9b6762c999b27caaa6b4bde250fc...","tag":"vaza hash"},"secure":{"exploited":false,"detail":"200  campos: id, name, email, phone, role","tag":"sem hash"},"calls":[{"api":"vulneravel","method":"GET","route":"/api/users/me","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsInJvbGUiOiJjdXN0b21lciIsImlhdCI6MTc5Njg2ODk1Mn0.rcZnmGgJHx9feRCNxw5MTBkLNrEwsmEXgPDXGfQuKdU","body":null,"status":200,"response":{"id":3,"name":"João Santos","email":"joao@example.com","role":"customer","phone":"(11) 90000-0003","passwordHash":"b1ba9b6762c999b27caaa6b4bde250fc5a70b84cd20354f228eba9f7ff42abdb"},"bytes":208,"ms":1},{"api":"segura","method":"GET","route":"/api/users/me","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsImlhdCI6MTc5Njg2ODk1MywiZXhwIjoxNzk2ODY5ODUzfQ.dIZQSXfceVejhrzLU0pkkFwc57ZVTFD9y5WTQvWZBvs","body":null,"status":200,"response":{"id":3,"name":"João Santos","email":"joao@example.com","phone":"(11) 90000-0003","role":"customer"},"bytes":122,"ms":1}]},{"title":"API3  mass assignment (role = admin)","heading":"[API3:2023] BOPLA – mass assignment: João se promove a administrador","request":"PATCH /api/users/me   {\"role\":\"admin\"}   (token do João)","vuln":{"exploited":true,"detail":"200  \"role\": \"admin\"   depois, GET /api/admin/users: 200","tag":"200"},"secure":{"exploited":false,"detail":"400  {\"erro\":\"Campos não permitidos: role\"}   depois, GET /api/admin/users: 403","tag":"400"},"calls":[{"api":"vulneravel","method":"PATCH","route":"/api/users/me","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsInJvbGUiOiJjdXN0b21lciIsImlhdCI6MTc5Njg2ODk1Mn0.rcZnmGgJHx9feRCNxw5MTBkLNrEwsmEXgPDXGfQuKdU","body":{"role":"admin"},"status":200,"response":{"id":3,"name":"João Santos","email":"joao@example.com","role":"admin","phone":"(11) 90000-0003","passwordHash":"b1ba9b6762c999b27caaa6b4bde250fc5a70b84cd20354f228eba9f7ff42abdb"},"bytes":205,"ms":1},{"api":"vulneravel","method":"GET","route":"/api/admin/users","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsInJvbGUiOiJjdXN0b21lciIsImlhdCI6MTc5Njg2ODk1Mn0.rcZnmGgJHx9feRCNxw5MTBkLNrEwsmEXgPDXGfQuKdU","body":null,"status":200,"response":[{"id":1,"name":"Ana Souza","email":"admin@example.com","role":"admin"},{"id":2,"name":"Maria Oliveira","email":"maria@example.com","role":"customer"},{"id":3,"name":"João Santos","email":"joao@example.com","role":"admin"}],"bytes":315,"ms":1},{"api":"segura","method":"PATCH","route":"/api/users/me","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsImlhdCI6MTc5Njg2ODk1MywiZXhwIjoxNzk2ODY5ODUzfQ.dIZQSXfceVejhrzLU0pkkFwc57ZVTFD9y5WTQvWZBvs","body":{"role":"admin"},"status":400,"response":{"erro":"Campos não permitidos: role"},"bytes":44,"ms":1},{"api":"segura","method":"GET","route":"/api/admin/users","token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsImlhdCI6MTc5Njg2ODk1MywiZXhwIjoxNzk2ODY5ODUzfQ.dIZQSXfceVejhrzLU0pkkFwc57ZVTFD9y5WTQvWZBvs","body":null,"status":403,"response":{"erro":"Acesso restrito a administradores"},"bytes":49,"ms":1}]},{"title":"API4  catálogo inteiro numa chamada","heading":"[API4:2023] Unrestricted Resource Consumption – catálogo inteiro numa única chamada","request":"GET /api/products?limit=20000","vuln":{"exploited":true,"detail":"200  2.8 MB em 46 ms  (20000 produtos)","tag":"200"},"secure":{"exploited":false,"detail":"400  58 bytes em 2 ms  {\"erro\":\"\\\"limit\\\" deve ser um inteiro entre 1 ...","tag":"400"},"calls":[{"api":"vulneravel","method":"GET","route":"/api/products?limit=20000","token":null,"body":null,"status":200,"response":{"total":20000,"page":1,"limit":20000,"items":[{"id":1,"name":"Notebook 14\"","category":"Informática","price":3899.9,"stock":7},{"id":2,"name":"Mouse sem fio","category":"Periféricos","price":89.9,"stock":14},{"id":3,"name":"Teclado mecânico","category":"Periféricos","price":349,"stock":21},"... (+19997 itens)"]},"bytes":2813446,"ms":46},{"api":"segura","method":"GET","route":"/api/products?limit=20000","token":null,"body":null,"status":400,"response":{"erro":"\"limit\" deve ser um inteiro entre 1 e 50"},"bytes":58,"ms":2}]},{"title":"API4  100 requisições simultâneas","heading":"[API4:2023] Unrestricted Resource Consumption – 100 requisições simultâneas","request":"100 x GET /api/products","vuln":{"exploited":true,"detail":"100 x 200","tag":"100 x 200"},"secure":{"exploited":false,"detail":"30 x 200   70 x 429","tag":"30 x 200, 70 x 429"},"calls":{"total":200,"counts":{"vulneravel:200":100,"segura:200":30,"segura:429":70},"sample":[{"api":"vulneravel","method":"GET","route":"/api/products","token":null,"body":null,"status":200,"response":{"total":20000,"page":1,"limit":20,"items":[{"id":1,"name":"Notebook 14\"","category":"Informática","price":3899.9,"stock":7},{"id":2,"name":"Mouse sem fio","category":"Periféricos","price":89.9,"stock":14},{"id":3,"name":"Teclado mecânico","category":"Periféricos","price":349,"stock":21},"... (+17 itens)"]},"bytes":2735,"ms":43},{"api":"segura","method":"GET","route":"/api/products","token":null,"body":null,"status":200,"response":{"total":20000,"page":1,"limit":20,"items":[{"id":1,"name":"Notebook 14\"","category":"Informática","price":3899.9,"stock":7},{"id":2,"name":"Mouse sem fio","category":"Periféricos","price":89.9,"stock":14},{"id":3,"name":"Teclado mecânico","category":"Periféricos","price":349,"stock":21},"... (+17 itens)"]},"bytes":2735,"ms":53},{"api":"segura","method":"GET","route":"/api/products","token":null,"body":null,"status":429,"response":{"erro":"Muitas requisições. Tente novamente em instantes."},"bytes":67,"ms":60}]}}]},"code":{"c01":"// FALHA (API1:2023): busca o pedido só pelo id da URL, sem\n// conferir se ele pertence ao usuário logado.\napp.get('/api/orders/:id', authenticate, (req, res) => {\n  const order = db.orders.find((o) => o.id === Number(req.params.id));\n  if (!order) return res.json(404, { erro: 'Pedido não encontrado' });\n  res.json(200, order);\n});","c02":"// CORREÇÃO (API1:2023): o pedido só é devolvido se pertencer ao\n// usuário logado. Para os demais, a resposta é 404.\napp.get('/api/orders/:id', authenticate, (req, res) => {\n  const order = db.orders.find(\n    (o) => o.id === Number(req.params.id) && o.userId === req.user.id,\n  );\n  if (!order) return res.json(404, { erro: 'Pedido não encontrado' });\n  res.json(200, order);\n});","c03":"// FALHA (API2:2023): chave do JWT fraca, curta e fixa no código-fonte.\nconst JWT_SECRET = 'segredo';\n\n// FALHA (API2:2023): hash rápido e sem salt (SHA-256 puro).\nconst hashPassword = (password) =>\n  crypto.createHash('sha256').update(String(password)).digest('hex');\n\n// FALHA (API2:2023): confia no \"alg\" do próprio token\n// e não confere a expiração (\"exp\").\nfunction verifyToken(token) {\n  const decoded = jwt.decode(token);\n  if (!decoded) return null;\n  if (decoded.header.alg === 'none') return decoded.payload;\n  const expected = jwt.hmacSha256(decoded.signingInput, JWT_SECRET);\n  if (decoded.signature !== expected) return null;\n  return decoded.payload;\n}","c04":"// CORREÇÃO (API2:2023): chave longa e aleatória, lida do ambiente.\nconst JWT_SECRET = process.env.JWT_SECRET\n  || crypto.randomBytes(32).toString('hex');\n\nfunction verifyToken(token) {\n  const decoded = jwt.decode(token);\n  if (!decoded) return null;\n  // Só aceita o algoritmo definido pelo servidor.\n  if (decoded.header.alg !== 'HS256' || decoded.header.typ !== 'JWT') {\n    return null;\n  }\n  // Compara a assinatura em tempo constante.\n  const expected = Buffer.from(\n    jwt.hmacSha256(decoded.signingInput, JWT_SECRET));\n  const received = Buffer.from(decoded.signature);\n  if (expected.length !== received.length\n      || !crypto.timingSafeEqual(expected, received)) return null;\n  // Exige \"exp\" e recusa token expirado.\n  const now = Math.floor(Date.now() / 1000);\n  const { exp } = decoded.payload;\n  if (typeof exp !== 'number' || exp \u003c= now) return null;\n  return decoded.payload;\n}","c05":"// CORREÇÃO (API2:2023): scrypt com salt aleatório por usuário.\nconst SCRYPT = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };\n\nasync function hashPassword(password) {\n  const salt = crypto.randomBytes(16);\n  const hash = await scrypt(String(password), salt, 32, SCRYPT);\n  return `scrypt$${salt.toString('base64')}$${hash.toString('base64')}`;\n}\n\n// Na rota de login: bloqueio após 5 falhas seguidas.\nif (state.lockedUntil > Date.now()) {\n  return res.json(429, {\n    erro: 'Conta temporariamente bloqueada por excesso de tentativas',\n  });\n}\n// ...\nif (!user || !ok) {\n  state.count++;\n  if (state.count >= MAX_LOGIN_FAILURES) {      // 5 falhas\n    state.lockedUntil = Date.now() + LOCKOUT_MS; // 15 minutos\n    state.count = 0;\n  }\n  return res.json(401, { erro: 'E-mail ou senha inválidos' });\n}","c06":"// FALHA (API3:2023): devolve o objeto inteiro do banco,\n// inclusive o hash da senha.\napp.get('/api/users/me', authenticate, (req, res) => {\n  res.json(200, req.user);\n});\n\n// FALHA (API3:2023): mass assignment. Copia para o usuário\n// QUALQUER campo enviado no corpo, inclusive \"role\".\napp.patch('/api/users/me', authenticate, (req, res) => {\n  Object.assign(req.user, req.body);\n  res.json(200, req.user);\n});","c07":"// CORREÇÃO (API3:2023): a resposta é montada campo a campo (DTO).\nconst toUserDto = ({ id, name, email, phone, role }) =>\n  ({ id, name, email, phone, role });\n\napp.get('/api/users/me', authenticate, (req, res) => {\n  res.json(200, toUserDto(req.user));\n});\n\n// CORREÇÃO (API3:2023): lista de campos permitidos.\nconst EDITABLE_FIELDS = ['name', 'phone'];\n\napp.patch('/api/users/me', authenticate, (req, res) => {\n  const forbidden = Object.keys(req.body)\n    .filter((field) => !EDITABLE_FIELDS.includes(field));\n  if (forbidden.length) {\n    return res.json(400, {\n      erro: `Campos não permitidos: ${forbidden.join(', ')}`,\n    });\n  }\n  // ... valida o tipo e o tamanho de cada campo e o atualiza\n  res.json(200, toUserDto(req.user));\n});","c08":"// FALHA (API4:2023): \"limit\" não tem teto. Um único cliente pode\n// pedir o catálogo inteiro (20.000 itens) de uma vez.\napp.get('/api/products', (req, res) => {\n  const limit = Number(req.query.limit) || 20;\n  const page = Number(req.query.page) || 1;\n  const start = (page - 1) * limit;\n  res.json(200, {\n    total: db.products.length, page, limit,\n    items: db.products.slice(start, start + limit),\n  });\n});","c09":"// CORREÇÃO (API4:2023): o servidor valida quantos registros devolve.\nconst MAX_PAGE_SIZE = 50;\nif (!Number.isInteger(limit) || limit \u003c 1 || limit > MAX_PAGE_SIZE) {\n  return res.json(400, {\n    erro: `\"limit\" deve ser um inteiro entre 1 e ${MAX_PAGE_SIZE}`,\n  });\n}\n\n// CORREÇÃO (API4:2023): limite de requisições por IP (janela fixa).\nfunction createRateLimiter({ windowMs, max }) {\n  const hits = new Map();\n  return (req, res) => {\n    const key = req.socket.remoteAddress;\n    const now = Date.now();\n    let entry = hits.get(key);\n    if (!entry || now >= entry.resetAt) {\n      entry = { count: 0, resetAt: now + windowMs };\n      hits.set(key, entry);\n    }\n    entry.count++;\n    if (entry.count > max) {\n      const retryAfter = Math.ceil((entry.resetAt - now) / 1000);\n      return res.json(429,\n        { erro: 'Muitas requisições. Tente novamente em instantes.' },\n        { 'Retry-After': String(retryAfter) });\n    }\n  };\n}\napp.use(createRateLimiter({ windowMs: 10_000, max: 30 }));","c10":"// Esta rota está protegida corretamente (exige papel \"admin\")...\napp.get('/api/admin/users', authenticate, requireAdmin, (req, res) => {\n  res.json(200, db.users.map(({ id, name, email, role }) =>\n    ({ id, name, email, role })));\n});\n\n// FALHA (API5:2023): ...mas esta, igualmente administrativa,\n// só exige estar logado.\napp.delete('/api/admin/users/:id', authenticate, (req, res) => {\n  const index = db.users.findIndex((u) => u.id === Number(req.params.id));\n  if (index === -1) return res.json(404, { erro: 'Usuário não encontrado' });\n  const [removed] = db.users.splice(index, 1);\n  res.json(200, { mensagem: `Usuário ${removed.email} removido` });\n});","c11":"// O papel vem do banco de dados, nunca do token ou do corpo.\nfunction requireAdmin(req, res) {\n  if (req.user.role !== 'admin') {\n    return res.json(403, { erro: 'Acesso restrito a administradores' });\n  }\n}\n\n// CORREÇÃO (API5:2023): negar por padrão. Toda rota sob /api/admin\n// passa pela mesma verificação central, antes de chegar ao handler.\napp.use((req, res) => {\n  if (!req.path.startsWith('/api/admin/')) return;\n  authenticate(req, res);\n  if (res.writableEnded) return;\n  requireAdmin(req, res);\n});","s_sign":"// CORREÇÃO (API2:2023): o token vale 15 minutos e não carrega o\n// papel do usuário (o papel é lido do banco a cada requisição).\nconst TOKEN_TTL_SEC = 15 * 60;\n\nconst token = jwt.sign({ sub: user.id }, JWT_SECRET, {\n  expiresInSec: TOKEN_TTL_SEC,\n});\nres.json(200, { token, expiraEm: TOKEN_TTL_SEC });","v_login":"// FALHA (API2:2023): nenhuma limitação de tentativas (permite força\n// bruta) e o token emitido nunca expira.\napp.post('/api/auth/login', (req, res) => {\n  const { email, password } = req.body;\n  const user = db.users.find((u) => u.email === email);\n  if (!user || user.passwordHash !== hashPassword(password)) {\n    return res.json(401, { erro: 'E-mail ou senha inválidos' });\n  }\n  const token = jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET); // sem \"exp\"\n  res.json(200, { token });\n});"}}</script>
+<script>
+{
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const RUN = DATA.run;
+const CODE = DATA.code;
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtBytes = (b) => (b >= 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB' : b + ' bytes');
+
+const SCENARIOS = [
+  { id: 'api1-bola', api: 'API1', group: 'API1 BOLA', short: 'Pedido de outro cliente', run: 'API1  BOLA: ler pedido de outro cliente', view: 'calls',
+    title: 'João lê o pedido da Maria trocando o número na URL',
+    story: 'João está logado com a própria conta e pede o pedido 1001, que é da Maria. A rota confere se ele está logado, mas não se o pedido é dele.',
+    code: ['c01', 'c02'], fix: 'A busca do pedido inclui o dono (userId do usuário logado). Para pedidos de outras pessoas, a resposta é 404, sem confirmar que o pedido existe.' },
+  { id: 'api2-forca-bruta', api: 'API2', group: 'API2 Broken Authentication', short: 'Força bruta no login', run: 'API2  força bruta no login', view: 'brute',
+    title: 'Dez senhas comuns contra a conta da Maria',
+    story: 'O atacante tenta, uma a uma, as senhas mais usadas. Sem limite de tentativas, basta a lista ter a senha da vítima.',
+    code: ['v_login', 'c05'], fix: 'Depois de 5 falhas seguidas, a conta fica bloqueada por 15 minutos e a API responde 429, mesmo que a próxima senha esteja certa. As senhas ficam guardadas com scrypt e salt.' },
+  { id: 'api2-alg-none', api: 'API2', short: 'Token sem assinatura', run: 'API2  token com "alg": "none"', view: 'calls',
+    title: 'Um token sem assinatura se passa pela administradora',
+    story: 'O atacante monta à mão um JWT com "alg": "none" e "sub": 1 (a administradora) e não assina nada. A API vulnerável confia no algoritmo que vem dentro do próprio token.',
+    code: ['c03', 'c04'], fix: 'O servidor só aceita o algoritmo HS256, definido por ele, e confere a assinatura em tempo constante. Token sem assinatura é recusado com 401.' },
+  { id: 'api2-chave-fraca', api: 'API2', short: 'Chave adivinhada', run: 'API2  token com chave adivinhada', view: 'calls',
+    title: 'Um token assinado com a chave "segredo"',
+    story: 'A chave do JWT da versão vulnerável é uma palavra comum. Quem a adivinha consegue assinar tokens válidos para qualquer usuário, inclusive a administradora.',
+    code: ['c03', 'c04'], fix: 'A chave passa a ter 256 bits aleatórios, lida de variável de ambiente. O token forjado com "segredo" não confere e recebe 401.' },
+  { id: 'api2-expiracao', api: 'API2', short: 'Token sem validade', run: 'API2  token sem expiração', view: 'exp',
+    title: 'O token emitido no login vale para sempre?',
+    story: 'O conteúdo de um JWT pode ser lido por qualquer pessoa. Abrindo o token que cada API entregou ao João, dá para ver se ele tem data de expiração (claim exp).',
+    code: ['v_login', 's_sign'], fix: 'O token da versão segura expira em 15 minutos e não carrega o papel do usuário, que é lido do banco a cada requisição.' },
+  { id: 'api3-exposicao', api: 'API3', group: 'API3 BOPLA', short: 'Hash da senha exposto', run: 'API3  hash da senha na resposta', view: 'calls',
+    title: 'O perfil devolve o hash da senha',
+    story: 'A rota de perfil devolve o objeto inteiro do banco. Entre os campos está o passwordHash, que nunca deveria sair da API.',
+    code: ['c06', 'c07'], fix: 'A resposta é montada campo a campo (DTO). Só id, nome, e-mail, telefone e papel saem da API.' },
+  { id: 'api3-mass-assignment', api: 'API3', short: 'Vira administrador', run: 'API3  mass assignment (role = admin)', view: 'calls',
+    title: 'João se promove a administrador com um PATCH',
+    story: 'A rota de edição de perfil copia para o usuário qualquer campo recebido. João envia {"role": "admin"} e depois tenta listar todos os usuários.',
+    code: ['c06', 'c07'], fix: 'Só os campos name e phone podem ser alterados. Qualquer outro, como role, faz a requisição inteira ser recusada com 400.' },
+  { id: 'api4-catalogo', api: 'API4', group: 'API4 Resource Consumption', short: 'Catálogo inteiro', run: 'API4  catálogo inteiro numa chamada', view: 'size',
+    title: 'O catálogo inteiro em uma única chamada',
+    story: 'O parâmetro limit não tem teto na versão vulnerável. Uma chamada com limit=20000 leva os 20.000 produtos de uma vez.',
+    code: ['c08', 'c09'], fix: 'O servidor aceita no máximo 50 registros por página e recusa o pedido com 400.' },
+  { id: 'api4-flood', api: 'API4', short: '100 requisições', run: 'API4  100 requisições simultâneas', view: 'flood',
+    title: '100 requisições disparadas ao mesmo tempo',
+    story: 'Sem limite de taxa, um único cliente pode inundar a API. O script dispara 100 requisições simultâneas contra cada versão.',
+    code: ['c08', 'c09'], fix: 'Cada endereço IP pode fazer até 30 requisições a cada 10 segundos. As demais recebem 429 com o cabeçalho Retry-After.' },
+  { id: 'api5-bfla', api: 'API5', group: 'API5 BFLA', short: 'Apaga outra conta', run: 'API5  cliente apaga outro usuário', view: 'calls',
+    title: 'Um cliente comum apaga a conta de outro',
+    story: 'A listagem de usuários exige papel de administrador, mas a exclusão, que também é administrativa, só exige login. João tenta as duas.',
+    code: ['c10', 'c11'], fix: 'Toda rota sob /api/admin/ passa por uma verificação central de papel, que nega por padrão. A exclusão recebe 403.' },
+];
+
+const byRun = Object.fromEntries(RUN.cenarios.map((c) => [c.title, c]));
+const loginTokens = {};
+for (const c of RUN.login) loginTokens[c.response && c.response.token] = `token do João na API ${c.api === 'vulneravel' ? 'vulnerável' : 'segura'}`;
+const tokenLabel = (t) => (t ? loginTokens[t] || 'token forjado pelo atacante' : 'sem token');
+const statusOf = (rec, side) => {
+  const calls = rec.calls;
+  if (!Array.isArray(calls)) {
+    const entries = Object.entries(calls.counts).filter(([k]) => k.startsWith(side + ':'));
+    const pick = entries.find(([k]) => !k.endsWith(':200')) || entries[0];
+    return `${pick[1]}×${pick[0].split(':')[1]}`;
+  }
+  const mine = calls.filter((c) => c.api === side);
+  if (!mine.length) return side === 'vulneravel' ? 'sem exp' : '15 min';
+  return String(mine[mine.length - 1].status);
+};
+
+// ---------------------------------------------------------------- régua
+const groups = document.getElementById('groups');
+const track = document.getElementById('track');
+groups.innerHTML = SCENARIOS.map((s, i) => {
+  if (!s.group) return '';
+  let span = 1;
+  while (SCENARIOS[i + span] && !SCENARIOS[i + span].group) span++;
+  return `<div style="grid-column:span ${span}">${esc(s.group)}</div>`;
+}).join('');
+track.innerHTML = SCENARIOS.map((s, i) => {
+  const rec = byRun[s.run];
+  return `<button class="tick" role="tab" id="t-${s.id}" data-i="${i}" aria-current="false">
+    <span class="id">${esc(s.api)}</span><span class="nm">${esc(s.short)}</span>
+    <span class="bar v" title="API vulnerável"><span>V</span><span>${esc(statusOf(rec, 'vulneravel'))}</span></span>
+    <span class="bar s" title="API segura"><span>S</span><span>${esc(statusOf(rec, 'segura'))}</span></span>
+  </button>`;
+}).join('');
+
+// ---------------------------------------------------------------- detalhe
+const chip = (status, exploited) => `<span class="chip ${exploited ? 'ok' : 'no'}">${esc(status)}</span>`;
+const pretty = (obj) => esc(JSON.stringify(obj, null, 2));
+
+function callsView(calls, exploited) {
+  return calls.map((c, i) => `<div class="call" style="animation-delay:${i * 180}ms">
+      <div class="line"><span>${esc(c.method)} ${esc(c.route)}</span>${chip(c.status, exploited && c.status < 300)}</div>
+      ${c.response ? `<pre class="json">${pretty(c.response)}</pre>` : ''}
+    </div>`).join('');
+}
+
+function bruteView(calls) {
+  return `<div class="attempts">${calls.map((c, i) => `<span class="n call" style="animation-delay:${i * 120}ms">${i + 1}</span>
+      <span class="call ${c.status === 200 ? 'hit' : ''}" style="animation-delay:${i * 120}ms">${esc(c.body.password)}</span>
+      <span class="call" style="animation-delay:${i * 120}ms">${chip(c.status, c.status === 200)}</span>`).join('')}</div>`;
+}
+
+function expView(side) {
+  const login = RUN.login.find((c) => c.api === side);
+  const token = login.response.token;
+  const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+  const has = typeof payload.exp === 'number';
+  return `<div class="call"><div class="line">Carga útil do token</div><pre class="json">${pretty(payload)}</pre></div>
+    <div class="call" style="animation-delay:180ms"><div class="big">${has ? `expira em ${(payload.exp - payload.iat) / 60} min` : 'nunca expira'}</div></div>`;
+}
+
+function sizeView(calls, exploited) {
+  const c = calls[0];
+  return `<div class="call"><div class="big">${esc(fmtBytes(c.bytes))}</div><div class="line" style="margin-top:6px">${chip(c.status, exploited)} <span>em ${esc(c.ms)} ms</span></div></div>
+    <div class="call" style="animation-delay:180ms"><pre class="json">${pretty(c.response)}</pre></div>`;
+}
+
+function floodView(agg, side) {
+  const rows = Object.entries(agg.counts).filter(([k]) => k.startsWith(side + ':')).map(([k, n]) => [Number(k.split(':')[1]), n]);
+  const bar = rows.map(([st, n]) => `<span style="width:${n}%;background:${st === 200 ? (side === 'vulneravel' ? 'var(--vuln)' : 'var(--muted)') : 'var(--safe)'}"></span>`).join('');
+  return `<div class="meter call"><div class="track2">${bar}</div>
+    ${rows.map(([st, n]) => `<div class="row"><span>${n} respostas ${st === 200 ? 'atendidas' : 'recusadas'}</span>${chip(st, side === 'vulneravel' && st === 200)}</div>`).join('')}</div>`;
+}
+
+function sideHtml(s, rec, side) {
+  const exploited = side === 'vulneravel';
+  const r = exploited ? rec.vuln : rec.secure;
+  const mine = Array.isArray(rec.calls) ? rec.calls.filter((c) => c.api === side) : null;
+  let inner;
+  if (s.view === 'brute') inner = bruteView(mine);
+  else if (s.view === 'exp') inner = expView(side);
+  else if (s.view === 'size') inner = sizeView(mine, exploited);
+  else if (s.view === 'flood') inner = floodView(rec.calls, side);
+  else inner = callsView(mine, exploited);
+  return `<article class="side ${exploited ? 'v' : 's'}">
+      <header><span>API ${exploited ? 'vulnerável' : 'segura'}</span><small class="mono">porta ${exploited ? '3001' : '3002'}</small></header>
+      <div class="body">${inner}<div class="verdict call" style="animation-delay:400ms">${r.exploited ? 'Falha explorada' : 'Ataque bloqueado'}</div></div>
+    </article>`;
+}
+
+function requestBlock(s, rec) {
+  const first = Array.isArray(rec.calls) ? rec.calls.find((c) => c.api === 'vulneravel') : null;
+  let extra = '';
+  if (first && first.token) extra += `\nAuthorization: Bearer ${first.token.slice(0, 36)}…   (${tokenLabel(first.token)})`;
+  if (first && first.body && s.view !== 'brute') extra += `\n${JSON.stringify(first.body)}`;
+  const head = s.view === 'brute' ? 'POST /api/auth/login\n{"email":"maria@example.com","password":"(uma senha da lista)"}' : rec.request;
+  return `<div class="req"><div class="lbl">Requisição enviada às duas APIs</div><pre style="margin:0">${esc(head)}${esc(extra)}</pre></div>`;
+}
+
+let current = 0;
+let codeTab = 0;
+const detail = document.getElementById('detail');
+
+function render(i, animate) {
+  current = i;
+  const s = SCENARIOS[i];
+  const rec = byRun[s.run];
+  for (const b of track.querySelectorAll('.tick')) b.setAttribute('aria-current', String(Number(b.dataset.i) === i));
+  detail.innerHTML = `
+    <p class="owasp">${esc(s.api)}:2023, cenário ${i + 1} de ${SCENARIOS.length}</p>
+    <h2>${esc(s.title)}</h2>
+    <p class="story">${esc(s.story)}</p>
+    ${requestBlock(s, rec)}
+    <div class="cols">${sideHtml(s, rec, 'vulneravel')}${sideHtml(s, rec, 'segura')}</div>
+    <div class="why">
+      <div class="codebox">
+        <div class="tabs" role="tablist">
+          <button role="tab" data-tab="0" aria-selected="${codeTab === 0}">Código vulnerável</button>
+          <button role="tab" data-tab="1" aria-selected="${codeTab === 1}">Código corrigido</button>
+          <button class="copy" type="button">Copiar</button>
+        </div>
+        <pre id="code">${esc(CODE[s.code[codeTab]])}</pre>
+      </div>
+      <div class="fix"><h3>O que bloqueou o ataque</h3><p>${esc(s.fix)}</p></div>
+    </div>
+    <div class="nav">
+      <button type="button" data-go="-1">Anterior</button>
+      <button type="button" class="primary" data-replay>Reproduzir ataque</button>
+      <button type="button" data-go="1">Próximo</button>
+    </div>`;
+  if (!animate) for (const el of detail.querySelectorAll('.call')) el.style.animation = 'none';
+  try { history.replaceState(null, '', '#' + s.id); } catch (e) { /* hash indisponível */ }
+}
+
+track.addEventListener('click', (e) => {
+  const b = e.target.closest('.tick');
+  if (b) render(Number(b.dataset.i), true);
+});
+track.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const next = (current + (e.key === 'ArrowRight' ? 1 : SCENARIOS.length - 1)) % SCENARIOS.length;
+  render(next, true);
+  document.getElementById('t-' + SCENARIOS[next].id).focus();
+});
+detail.addEventListener('click', async (e) => {
+  const tab = e.target.closest('[data-tab]');
+  if (tab) {
+    codeTab = Number(tab.dataset.tab);
+    for (const b of detail.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b === tab));
+    detail.querySelector('#code').textContent = CODE[SCENARIOS[current].code[codeTab]];
+    return;
+  }
+  if (e.target.closest('.copy')) {
+    const btn = e.target.closest('.copy');
+    try { await navigator.clipboard.writeText(detail.querySelector('#code').textContent); btn.textContent = 'Copiado'; }
+    catch (err) { btn.textContent = 'Selecione e copie'; }
+    setTimeout(() => { btn.textContent = 'Copiar'; }, 1600);
+    return;
+  }
+  const go = e.target.closest('[data-go]');
+  if (go) { render((current + Number(go.dataset.go) + SCENARIOS.length) % SCENARIOS.length, true); return; }
+  if (e.target.closest('[data-replay]')) render(current, true);
+});
+
+const when = new Date(RUN.executadoEm);
+document.getElementById('meta').insertAdjacentText('beforeend', ` Execução gravada em ${when.toLocaleDateString('pt-BR')}, às ${when.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}, com Node.js ${RUN.node}.`);
+
+const fromHash = () => SCENARIOS.findIndex((s) => '#' + s.id === location.hash);
+render(Math.max(0, fromHash()), false);
+window.addEventListener('hashchange', () => { const i = fromHash(); if (i >= 0 && i !== current) render(i, true); });
+}
+</script>
+</body>
+</html>

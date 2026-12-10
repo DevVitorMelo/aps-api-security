@@ -1,0 +1,14 @@
+{
+  "name": "aps-api-security",
+  "version": "0.1.0",
+  "description": "Loja Demo: API REST vulnerável x API segura, com base no OWASP API Security Top 10 2023 (APS UNIP).",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}
